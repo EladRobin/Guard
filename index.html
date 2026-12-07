@@ -107,44 +107,18 @@ h2{font-size:16px;margin:20px 0 4px}
   </section>
 </main>
 <script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
-import {
-  getAuth, onAuthStateChanged, signInAnonymously,
-  signInWithEmailAndPassword, signOut
-} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
-import {
-  getFirestore, collection, addDoc, query, orderBy, onSnapshot,
-  deleteDoc, doc, getDoc, serverTimestamp
-} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import { Client, Account, TablesDB, ID, Query, Teams } from "https://cdn.jsdelivr.net/npm/appwrite@29.0.0/+esm";
 
-// Appwrite is an additional mirror; Firebase remains the primary service.
-let appwriteTablesDB = null;
-let AppwriteID = null;
-try {
-  const AppwriteSDK = await import("https://cdn.jsdelivr.net/npm/appwrite@29.0.0/+esm");
-  const appwriteClient = new AppwriteSDK.Client()
-    .setEndpoint("https://fra.cloud.appwrite.io/v1")
-    .setProject("6b16e0d6000c4661e795");
-  appwriteTablesDB = new AppwriteSDK.TablesDB(appwriteClient);
-  AppwriteID = AppwriteSDK.ID;
-} catch (appwriteInitError) {
-  console.warn("Appwrite mirror is unavailable; Firebase will continue normally.", appwriteInitError);
-}
-const APPWRITE_DATABASE_ID = "guard_db";
-const APPWRITE_TABLE_ID = "permits";
+const client = new Client()
+  .setEndpoint("https://fra.cloud.appwrite.io/v1")
+  .setProject("6b16e0d6000c4661e795");
+const account = new Account(client);
+const tablesDB = new TablesDB(client);
+const teams = new Teams(client);
+const DATABASE_ID = "guard_db";
+const TABLE_ID = "permits";
+const GUARD_TEAM_ID = "guard-guards";
 
-const firebaseConfig = {
-  apiKey: "AIzaSyDzr3OK1nwUPZJ2dwZZeP5ifQArqj2rdg4",
-  authDomain: "guard-87826.firebaseapp.com",
-  projectId: "guard-87826",
-  storageBucket: "guard-87826.firebasestorage.app",
-  messagingSenderId: "163900052360",
-  appId: "1:163900052360:web:fd964ab6a6924ae685e03d",
-  measurementId: "G-Y68N38YKQM"
-};
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getFirestore(app);
 const $ = id => document.getElementById(id);
 const TYPES = ['רכב פרטי','מסחרית','משאית','אופנוע','אוטובוס / מיניבוס','אחר'];
 const ICON = {'רכב פרטי':'🚗','מסחרית':'🚐','משאית':'🚚','אופנוע':'🏍️','אוטובוס / מיניבוס':'🚌','אחר':'🚙'};
@@ -164,9 +138,9 @@ $('tabGuard').onclick = () => show('guard');
 if (location.hash === '#guard') show('guard');
 
 function fmt(p){
-  const d = String(p).replace(/\D/g,'');
-  if (d.length === 7) return d.replace(/(\d{2})(\d{3})(\d{2})/, '$1-$2-$3');
-  if (d.length === 8) return d.replace(/(\d{3})(\d{2})(\d{3})/, '$1-$2-$3');
+  const d = String(p).replace(/\\D/g,'');
+  if (d.length === 7) return d.replace(/(\\d{2})(\\d{3})(\\d{2})/, '$1-$2-$3');
+  if (d.length === 8) return d.replace(/(\\d{3})(\\d{2})(\\d{3})/, '$1-$2-$3');
   return d;
 }
 function fmtDate(d){ const [y,m,day] = String(d).split('-'); return (y && m && day) ? day + '/' + m + '/' + y : d; }
@@ -190,44 +164,34 @@ $('send').onclick = async () => {
   const name = $('reqName').value.trim();
   if (!name) return setMsg('נא להזין את שם המבקש', 'err');
   if (!$('date').value) return setMsg('נא לבחור תאריך כניסה', 'err');
-  const list = [...$('vehs').children].map(r => ({ plate: r.querySelector('.plate').value.replace(/\D/g,''), type: r.querySelector('select').value }));
+  const list = [...$('vehs').children].map(r => ({ plate: r.querySelector('.plate').value.replace(/\\D/g,''), type: r.querySelector('select').value }));
   if (list.some(v => v.plate.length < 5 || v.plate.length > 8)) return setMsg('בכל רכב יש להזין מספר תקין (5–8 ספרות)', 'err');
+
   $('send').disabled = true;
   try {
-    if (!auth.currentUser) await signInAnonymously(auth);
-    const uid = auth.currentUser.uid;
+    try { await account.get(); }
+    catch { await account.createAnonymousSession(); }
+
     const now = Date.now();
-    await Promise.all(list.map((v, i) => addDoc(collection(db,'permits'), {
-      plate: v.plate, type: v.type, date: $('date').value,
-      requester: name.slice(0,60), uid, created: now + i,
-      createdAt: serverTimestamp()
+    await Promise.all(list.map((v, i) => tablesDB.createRow({
+      databaseId: DATABASE_ID,
+      tableId: TABLE_ID,
+      rowId: ID.unique(),
+      data: {
+        plate: v.plate,
+        type: v.type,
+        date: $('date').value,
+        requester: name.slice(0,60),
+        created: now + i
+      }
     })));
 
-    // Firebase is the source of truth. Appwrite receives a second copy only.
-    let appwriteMirrorOk = false;
-    if (appwriteTablesDB && AppwriteID) {
-      const mirrorResults = await Promise.allSettled(list.map((v, i) => appwriteTablesDB.createRow({
-        databaseId: APPWRITE_DATABASE_ID,
-        tableId: APPWRITE_TABLE_ID,
-        rowId: AppwriteID.unique(),
-        data: {
-          plate: v.plate,
-          type: v.type,
-          date: $('date').value,
-          requester: name.slice(0,60),
-          created: now + i
-        }
-      })));
-      appwriteMirrorOk = mirrorResults.every(result => result.status === 'fulfilled');
-      if (!appwriteMirrorOk) console.warn("One or more Appwrite mirror writes failed:", mirrorResults);
-    }
-    const successText = list.length > 1 ? 'נשלחו ' + list.length + ' רכבים ✔' : 'הבקשה נשלחה ✔';
-    setMsg(successText + (appwriteMirrorOk ? ' · גיבוי נוסף ב-Appwrite ✔' : ' · נשמר ב-Firebase בלבד'), 'ok');
+    setMsg(list.length > 1 ? 'נשלחו ' + list.length + ' רכבים ✔' : 'הבקשה נשלחה ✔', 'ok');
     $('vehs').textContent = ''; addRow();
     $('wheel').classList.add('fast'); setTimeout(() => $('wheel').classList.remove('fast'), 1800);
   } catch(e) {
     console.error(e);
-    setMsg('השליחה נכשלה. בדוק שהפעלת התחברות אנונימית ב-Firebase.', 'err');
+    setMsg('השליחה נכשלה. בדוק את הגדרות ההרשאות ב-Appwrite.', 'err');
   } finally { $('send').disabled = false; }
 };
 
@@ -240,7 +204,7 @@ $('fAll').onclick = () => setFilter(false);
 $('fToday').onclick = () => setFilter(true);
 
 function render(){
-  const qText = $('q').value.replace(/\D/g,'');
+  const qText = $('q').value.replace(/\\D/g,'');
   const td = today();
   const nToday = items.filter(i => i.date === td).length;
   $('stats').textContent = items.length + ' אישורים · ' + nToday + ' להיום';
@@ -264,65 +228,81 @@ function render(){
     const b = document.createElement('button'); b.className = 'del'; b.textContent = 'הסרה';
     b.onclick = async () => {
       if (!confirm('להסיר את האישור לרכב ' + fmt(i.plate) + '?')) return;
-      try { await deleteDoc(doc(db,'permits',i.id)); }
-      catch(e){ alert('ההסרה נכשלה. בדוק הרשאות שומר.'); }
+      try { await tablesDB.deleteRow({databaseId:DATABASE_ID,tableId:TABLE_ID,rowId:i.$id}); }
+      catch(e){ console.error(e); alert('ההסרה נכשלה. בדוק הרשאות שומר ב-Appwrite.'); }
     };
     r.append(pb, m, b); box.appendChild(r);
   });
 }
 $('q').oninput = render;
 
-async function refreshGuardAccess(){
-  const user = auth.currentUser;
-  if (!user || user.isAnonymous) {
-    isGuard = false; $('guardLogin').hidden = false; $('guardContent').hidden = true;
-    if (stopPermits) { stopPermits(); stopPermits = null; }
-    return;
-  }
+async function loadPermits(){
   try {
-    const guardDoc = await getDoc(doc(db,'guards',user.uid));
-    isGuard = guardDoc.exists() && guardDoc.data().active !== false;
+    const response = await tablesDB.listRows({
+      databaseId: DATABASE_ID,
+      tableId: TABLE_ID,
+      queries: [Query.orderDesc('created'), Query.limit(100)]
+    });
+    items = response.rows || [];
+    render();
+  } catch(e) {
+    console.error(e);
+    $('stats').textContent = 'לא ניתן לטעון אישורים. בדוק הרשאות צוות השומרים ב-Appwrite.';
+  }
+}
+
+async function refreshGuardAccess(){
+  try {
+    await account.get();
+    const membershipList = await teams.list();
+    isGuard = (membershipList.teams || []).some(t => t.$id === GUARD_TEAM_ID);
     $('guardLogin').hidden = isGuard;
     $('guardContent').hidden = !isGuard;
-    if (isGuard && !stopPermits) {
-      stopPermits = onSnapshot(query(collection(db,'permits'),orderBy('created','desc')), snap => {
-        items = snap.docs.map(d => ({id:d.id,...d.data()})); render();
-      }, err => {
-        console.error(err); $('stats').textContent = 'לא ניתן לטעון אישורים – בדוק את כללי האבטחה ב-Firestore.';
-      });
-    } else if (!isGuard) {
+    if (isGuard) {
+      $('guardMsg').textContent = '';
+      await loadPermits();
+      if (!stopPermits) {
+        stopPermits = client.subscribe(
+          'tablesdb.' + DATABASE_ID + '.tables.' + TABLE_ID + '.rows',
+          () => loadPermits()
+        );
+      }
+    } else {
       $('guardMsg').textContent = 'לחשבון זה אין הרשאת שומר. יש לפנות למנהל המערכת.';
+      $('guardLogin').hidden = false;
+      $('guardContent').hidden = true;
       if (stopPermits) { stopPermits(); stopPermits = null; }
     }
   } catch(e) {
-    console.error(e);
-    $('guardMsg').textContent = 'לא ניתן לאמת הרשאות. ודא שמסד הנתונים וכללי האבטחה הוגדרו.';
-    $('guardLogin').hidden = false; $('guardContent').hidden = true;
+    isGuard = false;
+    $('guardLogin').hidden = false;
+    $('guardContent').hidden = true;
+    if (stopPermits) { stopPermits(); stopPermits = null; }
+    $('guardMsg').textContent = 'יש להתחבר עם חשבון שומר מורשה.';
   }
 }
+
 $('guardSignIn').onclick = async () => {
   const email = $('guardEmail').value.trim(), password = $('guardPassword').value;
   if (!email || !password) { $('guardMsg').textContent = 'נא להזין מייל וסיסמה.'; return; }
   $('guardSignIn').disabled = true;
   try {
-    await signInWithEmailAndPassword(auth,email,password);
+    await account.createEmailPasswordSession({email,password});
     await refreshGuardAccess();
   } catch(e) {
     console.error(e);
-    $('guardMsg').textContent = 'ההתחברות נכשלה. בדוק את פרטי החשבון ואת הפעלת Email/Password ב-Firebase.';
+    $('guardMsg').textContent = 'ההתחברות נכשלה. בדוק את פרטי החשבון ב-Appwrite.';
   } finally { $('guardSignIn').disabled = false; }
 };
+
 $('guardSignOut').onclick = async () => {
   if (stopPermits) { stopPermits(); stopPermits = null; }
-  await signOut(auth);
+  try { await account.deleteSession({sessionId:'current'}); } catch(e) { console.error(e); }
+  isGuard = false;
   $('guardContent').hidden = true; $('guardLogin').hidden = false;
   show('form');
 };
-onAuthStateChanged(auth, () => {
-  if (!$('guardView').hidden) refreshGuardAccess();
-  const u = auth.currentUser;
-  if (u && !u.isAnonymous && isGuard) $('acct').textContent = 'מחובר/ת כחשבון שומר ✔';
-});
+
 render();
 </script>
 </body>
