@@ -404,6 +404,16 @@ $('guardSignIn').onclick = async () => {
   if (!email || !password) { $('guardMsg').textContent = 'נא להזין מייל וסיסמה.'; return; }
   $('guardSignIn').disabled = true;
   try {
+    // Reuse an existing session only if it belongs to the requested account.
+    let currentUser = null;
+    try { currentUser = await account.get(); } catch(e) {}
+    if (currentUser && currentUser.email?.toLowerCase() === email.toLowerCase()) {
+      await refreshGuardAccess();
+      if (isGuard) return;
+    }
+    if (currentUser) {
+      await account.deleteSession({sessionId:'current'});
+    }
     await account.createEmailPasswordSession({email,password});
     await refreshGuardAccess();
   } catch(e) {
