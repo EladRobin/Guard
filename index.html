@@ -85,6 +85,16 @@ h2{font-size:16px;margin:20px 0 4px}
   </section>
 
   <section id="guardView" hidden>
+    <div class="card" id="guardLogin">
+      <h2 style="margin-top:0">כניסת שומר</h2>
+      <label for="guardEmail">כתובת מייל</label>
+      <input id="guardEmail" type="email" autocomplete="username" placeholder="name@example.com">
+      <label for="guardPassword">סיסמה</label>
+      <input id="guardPassword" type="password" autocomplete="current-password" placeholder="סיסמה">
+      <button class="submit" id="guardSignIn" type="button">התחברות לתצוגת שומר</button>
+      <div class="msg" id="guardMsg" role="status"></div>
+    </div>
+    <div id="guardContent" hidden>
     <div class="bar">
       <button id="fAll" aria-pressed="true">כל האישורים</button>
       <button id="fToday" aria-pressed="false">היום בלבד</button>
@@ -92,13 +102,37 @@ h2{font-size:16px;margin:20px 0 4px}
     <input id="q" class="search" inputmode="numeric" placeholder="חיפוש לפי מספר רכב">
     <div class="stats" id="stats"></div>
     <div id="list"></div>
+    <button class="add" id="guardSignOut" type="button">יציאה מחשבון השומר</button>
+    </div>
   </section>
 </main>
-<script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
+import {
+  getAuth, onAuthStateChanged, signInAnonymously,
+  signInWithEmailAndPassword, signOut
+} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+import {
+  getFirestore, collection, addDoc, query, orderBy, onSnapshot,
+  deleteDoc, doc, getDoc, serverTimestamp
+} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDzr3OK1nwUPZJ2dwZZeP5ifQArqj2rdg4",
+  authDomain: "guard-87826.firebaseapp.com",
+  projectId: "guard-87826",
+  storageBucket: "guard-87826.firebasestorage.app",
+  messagingSenderId: "163900052360",
+  appId: "1:163900052360:web:fd964ab6a6924ae685e03d",
+  measurementId: "G-Y68N38YKQM"
+};
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
 const $ = id => document.getElementById(id);
 const TYPES = ['רכב פרטי','מסחרית','משאית','אופנוע','אוטובוס / מיניבוס','אחר'];
 const ICON = {'רכב פרטי':'🚗','מסחרית':'🚐','משאית':'🚚','אופנוע':'🏍️','אוטובוס / מיניבוס':'🚌','אחר':'🚙'};
-let db = null, items = [], myId = null, onlyToday = false;
+let items = [], onlyToday = false, isGuard = false, stopPermits = null;
 const today = () => new Date().toLocaleDateString('sv-SE');
 
 function show(tab){
@@ -107,15 +141,16 @@ function show(tab){
   $('tabForm').setAttribute('aria-selected', String(!g));
   $('tabGuard').setAttribute('aria-selected', String(g));
   try { location.hash = tab; } catch(e){}
+  if (g) refreshGuardAccess();
 }
 $('tabForm').onclick = () => show('form');
 $('tabGuard').onclick = () => show('guard');
 if (location.hash === '#guard') show('guard');
 
 function fmt(p){
-  const d = String(p).replace(/\D/g,'');
-  if (d.length === 7) return d.replace(/(\d{2})(\d{3})(\d{2})/, '$1-$2-$3');
-  if (d.length === 8) return d.replace(/(\d{3})(\d{2})(\d{3})/, '$1-$2-$3');
+  const d = String(p).replace(/\\D/g,'');
+  if (d.length === 7) return d.replace(/(\\d{2})(\\d{3})(\\d{2})/, '$1-$2-$3');
+  if (d.length === 8) return d.replace(/(\\d{3})(\\d{2})(\\d{3})/, '$1-$2-$3');
   return d;
 }
 function fmtDate(d){ const [y,m,day] = String(d).split('-'); return (y && m && day) ? day + '/' + m + '/' + y : d; }
@@ -139,18 +174,25 @@ $('send').onclick = async () => {
   const name = $('reqName').value.trim();
   if (!name) return setMsg('נא להזין את שם המבקש', 'err');
   if (!$('date').value) return setMsg('נא לבחור תאריך כניסה', 'err');
-  const list = [...$('vehs').children].map(r => ({ plate: r.querySelector('.plate').value.replace(/\D/g,''), type: r.querySelector('select').value }));
+  const list = [...$('vehs').children].map(r => ({ plate: r.querySelector('.plate').value.replace(/\\D/g,''), type: r.querySelector('select').value }));
   if (list.some(v => v.plate.length < 5 || v.plate.length > 8)) return setMsg('בכל רכב יש להזין מספר תקין (5–8 ספרות)', 'err');
-  if (!db) return setMsg('השמירה אינה זמינה כרגע – נא להתחבר ולנסות שוב', 'err');
   $('send').disabled = true;
   try {
+    if (!auth.currentUser) await signInAnonymously(auth);
+    const uid = auth.currentUser.uid;
     const now = Date.now();
-    await Promise.all(list.map((v, i) => db.collection('permits').add({ plate: v.plate, type: v.type, date: $('date').value, requester: name.slice(0,60), uid: myId, created: now + i })));
+    await Promise.all(list.map((v, i) => addDoc(collection(db,'permits'), {
+      plate: v.plate, type: v.type, date: $('date').value,
+      requester: name.slice(0,60), uid, created: now + i,
+      createdAt: serverTimestamp()
+    })));
     setMsg(list.length > 1 ? 'נשלחו ' + list.length + ' רכבים ✔' : 'הבקשה נשלחה ✔', 'ok');
     $('vehs').textContent = ''; addRow();
     $('wheel').classList.add('fast'); setTimeout(() => $('wheel').classList.remove('fast'), 1800);
-  } catch(e){ setMsg('השליחה נכשלה, נא לנסות שוב', 'err'); }
-  $('send').disabled = false;
+  } catch(e) {
+    console.error(e);
+    setMsg('השליחה נכשלה. בדוק שהפעלת התחברות אנונימית ב-Firebase.', 'err');
+  } finally { $('send').disabled = false; }
 };
 
 function setFilter(t){
@@ -162,15 +204,14 @@ $('fAll').onclick = () => setFilter(false);
 $('fToday').onclick = () => setFilter(true);
 
 function render(){
-  const q = $('q').value.replace(/\D/g,'');
+  const qText = $('q').value.replace(/\\D/g,'');
   const td = today();
   const nToday = items.filter(i => i.date === td).length;
-  $('stats').textContent = db ? items.length + ' אישורים · ' + nToday + ' להיום' : '';
-  const rows = items.filter(i => (!q || i.plate.includes(q)) && (!onlyToday || i.date === td));
+  $('stats').textContent = items.length + ' אישורים · ' + nToday + ' להיום';
+  const rows = items.filter(i => (!qText || i.plate.includes(qText)) && (!onlyToday || i.date === td));
   const box = $('list'); box.textContent = '';
   if (!rows.length){
-    const e = document.createElement('div'); e.className = 'empty';
-    e.textContent = db ? 'אין אישורים להצגה' : 'יש להתחבר כדי לראות אישורים';
+    const e = document.createElement('div'); e.className = 'empty'; e.textContent = 'אין אישורים להצגה';
     box.appendChild(e); return;
   }
   rows.forEach(i => {
@@ -182,36 +223,71 @@ function render(){
     const m = document.createElement('div'); m.className = 'meta';
     const t = document.createElement('div'); t.className = 't'; t.textContent = (ICON[i.type] || '🚙') + ' ' + i.type;
     const s = document.createElement('div'); s.className = 's';
-    s.textContent = [i.date ? fmtDate(i.date) : '', i.requester ? 'מבקש: ' + i.requester + (i.uid ? ' ✔' : '') : ''].filter(Boolean).join(' · ');
+    s.textContent = [i.date ? fmtDate(i.date) : '', i.requester ? 'מבקש: ' + i.requester : ''].filter(Boolean).join(' · ');
     m.append(t, s);
     const b = document.createElement('button'); b.className = 'del'; b.textContent = 'הסרה';
-    b.onclick = async () => { try { await db.collection('permits').doc(i.id).delete(); } catch(e){ alert('אין הרשאה להסרה'); } };
+    b.onclick = async () => {
+      if (!confirm('להסיר את האישור לרכב ' + fmt(i.plate) + '?')) return;
+      try { await deleteDoc(doc(db,'permits',i.id)); }
+      catch(e){ alert('ההסרה נכשלה. בדוק הרשאות שומר.'); }
+    };
     r.append(pb, m, b); box.appendChild(r);
   });
 }
 $('q').oninput = render;
-render();
 
-(async () => {
+async function refreshGuardAccess(){
+  const user = auth.currentUser;
+  if (!user || user.isAnonymous) {
+    isGuard = false; $('guardLogin').hidden = false; $('guardContent').hidden = true;
+    if (stopPermits) { stopPermits(); stopPermits = null; }
+    return;
+  }
   try {
-    try {
-      const u = await claude.use('user');
-      if (u) {
-        myId = await u.id();
-        const nm = await u.name();
-        if (myId && nm) { $('reqName').value = nm; $('acct').textContent = 'מחובר/ת כ-' + nm + ' ✔ (הבקשה תקושר לחשבון שלך)'; }
-      }
-    } catch(e){}
-    db = await claude.use('db');
-    if (!db) { render(); return; }
-    const timer = setTimeout(render, 10000);
-    db.collection('permits').orderBy('created','desc').onSnapshot(s => {
-      clearTimeout(timer);
-      items = s.docs.map(d => ({ id: d.id, ...d.data() }));
-      render();
-    }, () => render());
-  } catch(e){ render(); }
-})();
+    const guardDoc = await getDoc(doc(db,'guards',user.uid));
+    isGuard = guardDoc.exists() && guardDoc.data().active !== false;
+    $('guardLogin').hidden = isGuard;
+    $('guardContent').hidden = !isGuard;
+    if (isGuard && !stopPermits) {
+      stopPermits = onSnapshot(query(collection(db,'permits'),orderBy('created','desc')), snap => {
+        items = snap.docs.map(d => ({id:d.id,...d.data()})); render();
+      }, err => {
+        console.error(err); $('stats').textContent = 'לא ניתן לטעון אישורים – בדוק את כללי האבטחה ב-Firestore.';
+      });
+    } else if (!isGuard) {
+      $('guardMsg').textContent = 'לחשבון זה אין הרשאת שומר. יש לפנות למנהל המערכת.';
+      if (stopPermits) { stopPermits(); stopPermits = null; }
+    }
+  } catch(e) {
+    console.error(e);
+    $('guardMsg').textContent = 'לא ניתן לאמת הרשאות. ודא שמסד הנתונים וכללי האבטחה הוגדרו.';
+    $('guardLogin').hidden = false; $('guardContent').hidden = true;
+  }
+}
+$('guardSignIn').onclick = async () => {
+  const email = $('guardEmail').value.trim(), password = $('guardPassword').value;
+  if (!email || !password) { $('guardMsg').textContent = 'נא להזין מייל וסיסמה.'; return; }
+  $('guardSignIn').disabled = true;
+  try {
+    await signInWithEmailAndPassword(auth,email,password);
+    await refreshGuardAccess();
+  } catch(e) {
+    console.error(e);
+    $('guardMsg').textContent = 'ההתחברות נכשלה. בדוק את פרטי החשבון ואת הפעלת Email/Password ב-Firebase.';
+  } finally { $('guardSignIn').disabled = false; }
+};
+$('guardSignOut').onclick = async () => {
+  if (stopPermits) { stopPermits(); stopPermits = null; }
+  await signOut(auth);
+  $('guardContent').hidden = true; $('guardLogin').hidden = false;
+  show('form');
+};
+onAuthStateChanged(auth, () => {
+  if (!$('guardView').hidden) refreshGuardAccess();
+  const u = auth.currentUser;
+  if (u && !u.isAnonymous && isGuard) $('acct').textContent = 'מחובר/ת כחשבון שומר ✔';
+});
+render();
 </script>
 </body>
 </html>
