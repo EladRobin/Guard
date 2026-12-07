@@ -148,9 +148,9 @@ $('tabGuard').onclick = () => show('guard');
 if (location.hash === '#guard') show('guard');
 
 function fmt(p){
-  const d = String(p).replace(/\\D/g,'');
-  if (d.length === 7) return d.replace(/(\\d{2})(\\d{3})(\\d{2})/, '$1-$2-$3');
-  if (d.length === 8) return d.replace(/(\\d{3})(\\d{2})(\\d{3})/, '$1-$2-$3');
+  const d = String(p).replace(/\D/g,'');
+  if (d.length === 7) return d.replace(/(\d{2})(\d{3})(\d{2})/, '$1-$2-$3');
+  if (d.length === 8) return d.replace(/(\d{3})(\d{2})(\d{3})/, '$1-$2-$3');
   return d;
 }
 function fmtDate(d){ const [y,m,day] = String(d).split('-'); return (y && m && day) ? day + '/' + m + '/' + y : d; }
@@ -174,7 +174,7 @@ $('send').onclick = async () => {
   const name = $('reqName').value.trim();
   if (!name) return setMsg('נא להזין את שם המבקש', 'err');
   if (!$('date').value) return setMsg('נא לבחור תאריך כניסה', 'err');
-  const list = [...$('vehs').children].map(r => ({ plate: r.querySelector('.plate').value.replace(/\\D/g,''), type: r.querySelector('select').value }));
+  const list = [...$('vehs').children].map(r => ({ plate: r.querySelector('.plate').value.replace(/\D/g,''), type: r.querySelector('select').value }));
   if (list.some(v => v.plate.length < 5 || v.plate.length > 8)) return setMsg('בכל רכב יש להזין מספר תקין (5–8 ספרות)', 'err');
   $('send').disabled = true;
   try {
@@ -204,7 +204,7 @@ $('fAll').onclick = () => setFilter(false);
 $('fToday').onclick = () => setFilter(true);
 
 function render(){
-  const qText = $('q').value.replace(/\\D/g,'');
+  const qText = $('q').value.replace(/\D/g,'');
   const td = today();
   const nToday = items.filter(i => i.date === td).length;
   $('stats').textContent = items.length + ' אישורים · ' + nToday + ' להיום';
