@@ -27,6 +27,10 @@ main{max-width:600px;margin:0 auto;padding:18px 16px 40px}
 label{display:block;font-weight:700;margin:12px 0 6px;font-size:14px;color:var(--muted)}
 input,select{width:100%;padding:12px;font-size:17px;border:1px solid var(--line);border-radius:10px;background:var(--field);color:var(--text);font-family:inherit}
 input:focus,select:focus{outline:3px solid var(--accent);outline-offset:1px}
+.password-wrap{position:relative;display:flex;align-items:center}
+.password-wrap input{padding-left:52px;direction:ltr;text-align:left}
+.password-toggle{position:absolute;left:8px;width:36px;height:36px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-size:20px;cursor:pointer}
+.password-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 h2{font-size:16px;margin:20px 0 4px}
 .veh{display:grid;grid-template-columns:1.2fr 1fr auto;gap:8px;align-items:center;margin-top:8px;padding:10px;border:1px dashed var(--line);border-radius:12px}
 .veh input.plate{direction:ltr;text-align:center;font-weight:800;letter-spacing:2px;font-size:19px;background:#f5c518;color:#111;border:2px solid #111;border-radius:8px}
@@ -90,7 +94,10 @@ h2{font-size:16px;margin:20px 0 4px}
       <label for="guardEmail">כתובת מייל</label>
       <input id="guardEmail" type="email" autocomplete="username" placeholder="name@example.com">
       <label for="guardPassword">סיסמה</label>
-      <input id="guardPassword" type="password" autocomplete="current-password" placeholder="סיסמה">
+      <div class="password-wrap">
+        <input id="guardPassword" type="password" autocomplete="current-password" placeholder="סיסמה">
+        <button class="password-toggle" type="button" data-toggle-password="guardPassword" aria-label="הצגת סיסמה" aria-pressed="false">◉</button>
+      </div>
       <button class="submit" id="guardSignIn" type="button">התחברות לתצוגת שומר</button>
       <button class="add" id="forgotPassword" type="button">שכחתי סיסמה</button>
       <div class="msg" id="guardMsg" role="status"></div>
@@ -98,9 +105,16 @@ h2{font-size:16px;margin:20px 0 4px}
     <div class="card" id="recoveryPanel" hidden>
       <h2 style="margin-top:0">הגדרת סיסמה חדשה</h2>
       <label for="newPassword">סיסמה חדשה</label>
-      <input id="newPassword" type="password" autocomplete="new-password" minlength="8" placeholder="לפחות 8 תווים">
+      <div class="password-wrap">
+        <input id="newPassword" type="password" autocomplete="new-password" minlength="8" placeholder="לפחות 8 תווים">
+        <button class="password-toggle" type="button" data-toggle-password="newPassword" aria-label="הצגת סיסמה" aria-pressed="false">◉</button>
+      </div>
       <label for="confirmPassword">אימות סיסמה</label>
-      <input id="confirmPassword" type="password" autocomplete="new-password" minlength="8" placeholder="הקלד שוב את הסיסמה">
+      <div class="password-wrap">
+        <input id="confirmPassword" type="password" autocomplete="new-password" minlength="8" placeholder="הקלד שוב את הסיסמה">
+        <button class="password-toggle" type="button" data-toggle-password="confirmPassword" aria-label="הצגת סיסמה" aria-pressed="false">◉</button>
+      </div>
+      <div class="hint">אפשר להשתמש באותיות באנגלית, ספרות וסימנים מיוחדים. לפחות 8 תווים.</div>
       <button class="submit" id="saveNewPassword" type="button">שמירת סיסמה חדשה</button>
       <div class="msg" id="recoveryMsg" role="status"></div>
     </div>
@@ -130,6 +144,19 @@ const TABLE_ID = "permits";
 const GUARD_TEAM_ID = "guard-guards";
 
 const $ = id => document.getElementById(id);
+
+document.querySelectorAll('[data-toggle-password]').forEach(button => {
+  button.addEventListener('click', () => {
+    const field = $(button.dataset.togglePassword);
+    const reveal = field.type === 'password';
+    field.type = reveal ? 'text' : 'password';
+    button.textContent = reveal ? '◉̸' : '◉';
+    button.setAttribute('aria-label', reveal ? 'הסתרת סיסמה' : 'הצגת סיסמה');
+    button.setAttribute('aria-pressed', String(reveal));
+    field.focus();
+  });
+});
+
 const TYPES = ['רכב פרטי','מסחרית','משאית','אופנוע','אוטובוס / מיניבוס','אחר'];
 const ICON = {'רכב פרטי':'🚗','מסחרית':'🚐','משאית':'🚚','אופנוע':'🏍️','אוטובוס / מיניבוס':'🚌','אחר':'🚙'};
 let items = [], onlyToday = false, isGuard = false, stopPermits = null;
