@@ -227,8 +227,8 @@ function render(){
     const b = document.createElement('button'); b.className = 'del'; b.textContent = 'הסרה';
     b.onclick = async () => {
       if (!confirm('להסיר את האישור לרכב ' + fmt(i.plate) + '?')) return;
-      try { await deleteDoc(doc(db,'permits',i.id)); }
-      catch(e){ alert('ההסרה נכשלה. בדוק הרשאות שומר.'); }
+      try { await tablesDB.deleteRow({databaseId:DATABASE_ID,tableId:TABLE_ID,rowId:i.id}); }
+      catch(e){ alert('ההסרה נכשלה. בדוק הרשאות שומר ב-Appwrite.'); }
     };
     r.append(pb, m, b); box.appendChild(r);
   });
