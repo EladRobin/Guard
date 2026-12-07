@@ -222,7 +222,7 @@ $('send').onclick = async () => {
       if (!appwriteMirrorOk) console.warn("One or more Appwrite mirror writes failed:", mirrorResults);
     }
     const successText = list.length > 1 ? 'נשלחו ' + list.length + ' רכבים ✔' : 'הבקשה נשלחה ✔';
-    setMsg(successText + (appwriteMirrorOk ? ' · גיבוי נוסף ב-Appwrite ✔' : ' · נשמר ב-Firebase'), 'ok');
+    setMsg(successText + (appwriteMirrorOk ? ' · גיבוי נוסף ב-Appwrite ✔' : ' · נשמר ב-Firebase בלבד'), 'ok');
     $('vehs').textContent = ''; addRow();
     $('wheel').classList.add('fast'); setTimeout(() => $('wheel').classList.remove('fast'), 1800);
   } catch(e) {
