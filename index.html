@@ -407,8 +407,11 @@ $('guardSignIn').onclick = async () => {
     await account.createEmailPasswordSession({email,password});
     await refreshGuardAccess();
   } catch(e) {
-    console.error(e);
-    $('guardMsg').textContent = 'ההתחברות נכשלה. בדוק את פרטי החשבון ב-Appwrite.';
+    console.error('Appwrite sign-in error:', e);
+    const code = e?.code ? ' (' + e.code + ')' : '';
+    const detail = e?.message || 'שגיאה לא מזוהה';
+    $('guardMsg').textContent = 'ההתחברות נכשלה' + code + ': ' + detail;
+    $('guardMsg').className = 'msg err';
   } finally { $('guardSignIn').disabled = false; }
 };
 
