@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>אישורי כניסה לרכב</title>
+<style>
+:root{--bg:#eceff3;--card:#fff;--text:#16191d;--muted:#5d6672;--line:#d3d8df;--field:#f4f6f8;--accent:#f5b800;--accent-t:#16191d;--ok:#15803d;--danger:#b42318;--hero:#1b1e23;--hero-t:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101215;--card:#1a1d22;--text:#eef0f3;--muted:#9aa3ae;--line:#2c3138;--field:#12151a;--ok:#4ade80;--danger:#f97066;--hero:#0a0b0d;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#101215;--card:#1a1d22;--text:#eef0f3;--muted:#9aa3ae;--line:#2c3138;--field:#12151a;--ok:#4ade80;--danger:#f97066;--hero:#0a0b0d;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;line-height:1.5}
+.hero{background:var(--hero);color:var(--hero-t);padding:22px 16px 26px;border-bottom:6px solid var(--accent);position:relative}
+.hero::after{content:"";position:absolute;inset:auto 0 -6px 0;height:6px;background:repeating-linear-gradient(90deg,var(--hero) 0 22px,transparent 22px 44px)}
+.hero-in{max-width:600px;margin:0 auto;display:flex;align-items:center;gap:14px}
+.hero h1{margin:0;font-size:24px}.hero p{margin:2px 0 0;color:#aab2bd;font-size:14px}
+.wheel{width:64px;height:64px;flex:none;animation:spin 9s linear infinite}
+.wheel.fast{animation-duration:.7s}
+@keyframes spin{to{transform:rotate(-360deg)}}
+@media (prefers-reduced-motion:reduce){.wheel{animation:none}}
+main{max-width:600px;margin:0 auto;padding:18px 16px 40px}
+.tabs{display:flex;gap:8px;margin-bottom:16px}
+.tabs button{flex:1;padding:12px;border:2px solid var(--line);background:var(--card);color:var(--text);border-radius:12px;font-size:16px;font-weight:700;cursor:pointer}
+.tabs button[aria-selected="true"]{background:var(--accent);color:var(--accent-t);border-color:var(--accent)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+label{display:block;font-weight:700;margin:12px 0 6px;font-size:14px;color:var(--muted)}
+input,select{width:100%;padding:12px;font-size:17px;border:1px solid var(--line);border-radius:10px;background:var(--field);color:var(--text);font-family:inherit}
+input:focus,select:focus{outline:3px solid var(--accent);outline-offset:1px}
+h2{font-size:16px;margin:20px 0 4px}
+.veh{display:grid;grid-template-columns:1.2fr 1fr auto;gap:8px;align-items:center;margin-top:8px;padding:10px;border:1px dashed var(--line);border-radius:12px}
+.veh input.plate{direction:ltr;text-align:center;font-weight:800;letter-spacing:2px;font-size:19px;background:#f5c518;color:#111;border:2px solid #111;border-radius:8px}
+.veh .rm{border:0;background:transparent;color:var(--danger);font-size:22px;cursor:pointer;padding:4px 8px}
+.add{margin-top:10px;width:100%;padding:11px;border:2px dashed var(--accent);background:transparent;color:var(--text);border-radius:12px;font-weight:700;font-size:15px;cursor:pointer}
+.submit{margin-top:18px;width:100%;padding:15px;font-size:18px;font-weight:800;border:0;border-radius:12px;background:var(--accent);color:var(--accent-t);cursor:pointer}
+.submit:disabled{opacity:.6}
+.msg{margin-top:12px;font-weight:700;min-height:1.5em}.msg.ok{color:var(--ok)}.msg.err{color:var(--danger)}
+.hint{font-size:13px;color:var(--muted);margin-top:6px}
+.bar{display:flex;gap:8px;margin-bottom:10px}
+.bar button{flex:1;padding:9px;border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:999px;font-size:14px;font-weight:700;cursor:pointer}
+.bar button[aria-pressed="true"]{background:var(--text);color:var(--bg)}
+.stats{color:var(--muted);font-size:14px;margin:2px 0 12px}
+.search{direction:ltr;text-align:center;font-weight:700;letter-spacing:2px;margin-bottom:10px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px;margin-bottom:10px;background:var(--card);border:1px solid var(--line);border-radius:14px}
+.plate-box{direction:ltr;display:flex;align-items:stretch;border:3px solid #111;border-radius:10px;overflow:hidden;background:#f5c518;flex:none}
+.plate-box .il{background:#0b3d91;color:#fff;font-size:11px;font-weight:700;padding:4px 6px;display:flex;align-items:flex-end;line-height:1}
+.plate-box .num{padding:6px 14px;font-size:28px;font-weight:900;letter-spacing:3px;color:#111;font-family:"Arial Black",Arial,sans-serif}
+.meta{flex:1;min-width:0}.meta .t{font-weight:700;font-size:17px}.meta .s{color:var(--muted);font-size:14px}
+.row .del{border:1px solid var(--line);background:transparent;color:var(--danger);border-radius:8px;padding:8px 10px;font-size:13px;cursor:pointer}
+.empty{text-align:center;color:var(--muted);padding:28px}
+[hidden]{display:none!important}
+@media (max-width:440px){.veh{grid-template-columns:1fr auto}.veh select{grid-column:1}.plate-box .num{font-size:22px;padding:6px 10px}.row{flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<header class="hero"><div class="hero-in">
+  <svg class="wheel" id="wheel" viewBox="0 0 100 100" aria-hidden="true">
+    <circle cx="50" cy="50" r="48" fill="#25282e" stroke="#000" stroke-width="2"/>
+    <circle cx="50" cy="50" r="38" fill="none" stroke="#3a3f47" stroke-width="3" stroke-dasharray="6 4"/>
+    <circle cx="50" cy="50" r="32" fill="#c7ccd3"/>
+    <g stroke="#8d949e" stroke-width="7" stroke-linecap="round">
+      <line x1="50" y1="50" x2="50" y2="22"/><line x1="50" y1="50" x2="76.6" y2="41.4"/><line x1="50" y1="50" x2="66.5" y2="72.6"/><line x1="50" y1="50" x2="33.5" y2="72.6"/><line x1="50" y1="50" x2="23.4" y2="41.4"/>
+    </g>
+    <circle cx="50" cy="50" r="9" fill="#f5b800" stroke="#16191d" stroke-width="2"/>
+  </svg>
+  <div><h1>אישורי כניסה לרכב</h1><p>הגשת בקשה · תצוגת שער</p></div>
+</div></header>
+<main>
+  <div class="tabs" role="tablist">
+    <button id="tabForm" role="tab" aria-selected="true">🚗 הגשת בקשה</button>
+    <button id="tabGuard" role="tab" aria-selected="false">🛂 תצוגת שומר</button>
+  </div>
+
+  <section id="formView" class="card">
+    <label for="reqName">שם המבקש</label>
+    <input id="reqName" autocomplete="name" placeholder="שם מלא">
+    <div class="hint" id="acct"></div>
+    <label for="date">תאריך כניסה</label>
+    <input id="date" type="date">
+    <h2>רכבים</h2>
+    <div id="vehs"></div>
+    <button class="add" id="addVeh" type="button">＋ הוספת רכב נוסף</button>
+    <button class="submit" id="send">שליחת בקשה</button>
+    <div class="msg" id="msg" role="status"></div>
+  </section>
+
+  <section id="guardView" hidden>
+    <div class="bar">
+      <button id="fAll" aria-pressed="true">כל האישורים</button>
+      <button id="fToday" aria-pressed="false">היום בלבד</button>
+    </div>
+    <input id="q" class="search" inputmode="numeric" placeholder="חיפוש לפי מספר רכב">
+    <div class="stats" id="stats"></div>
+    <div id="list"></div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const TYPES = ['רכב פרטי','מסחרית','משאית','אופנוע','אוטובוס / מיניבוס','אחר'];
+const ICON = {'רכב פרטי':'🚗','מסחרית':'🚐','משאית':'🚚','אופנוע':'🏍️','אוטובוס / מיניבוס':'🚌','אחר':'🚙'};
+let db = null, items = [], myId = null, onlyToday = false;
+const today = () => new Date().toLocaleDateString('sv-SE');
+
+function show(tab){
+  const g = tab === 'guard';
+  $('formView').hidden = g; $('guardView').hidden = !g;
+  $('tabForm').setAttribute('aria-selected', String(!g));
+  $('tabGuard').setAttribute('aria-selected', String(g));
+  try { location.hash = tab; } catch(e){}
+}
+$('tabForm').onclick = () => show('form');
+$('tabGuard').onclick = () => show('guard');
+if (location.hash === '#guard') show('guard');
+
+function fmt(p){
+  const d = String(p).replace(/\D/g,'');
+  if (d.length === 7) return d.replace(/(\d{2})(\d{3})(\d{2})/, '$1-$2-$3');
+  if (d.length === 8) return d.replace(/(\d{3})(\d{2})(\d{3})/, '$1-$2-$3');
+  return d;
+}
+function fmtDate(d){ const [y,m,day] = String(d).split('-'); return (y && m && day) ? day + '/' + m + '/' + y : d; }
+function setMsg(t, cls){ $('msg').textContent = t; $('msg').className = 'msg ' + (cls||''); }
+
+function addRow(){
+  const r = document.createElement('div'); r.className = 'veh';
+  const p = document.createElement('input'); p.className = 'plate'; p.inputMode = 'numeric'; p.maxLength = 10; p.placeholder = '12-345-67'; p.setAttribute('aria-label','מספר רכב');
+  const s = document.createElement('select'); s.setAttribute('aria-label','סוג רכב');
+  TYPES.forEach(t => { const o = document.createElement('option'); o.value = t; o.textContent = ICON[t] + ' ' + t; s.appendChild(o); });
+  const x = document.createElement('button'); x.type = 'button'; x.className = 'rm'; x.textContent = '✕'; x.setAttribute('aria-label','הסרת רכב');
+  x.onclick = () => { r.remove(); sync(); };
+  r.append(p, s, x); $('vehs').appendChild(r); sync(); p.focus();
+}
+function sync(){ const rs = $('vehs').children; [...rs].forEach(r => r.querySelector('.rm').hidden = rs.length < 2); }
+$('addVeh').onclick = addRow;
+$('date').value = today();
+addRow();
+
+$('send').onclick = async () => {
+  const name = $('reqName').value.trim();
+  if (!name) return setMsg('נא להזין את שם המבקש', 'err');
+  if (!$('date').value) return setMsg('נא לבחור תאריך כניסה', 'err');
+  const list = [...$('vehs').children].map(r => ({ plate: r.querySelector('.plate').value.replace(/\D/g,''), type: r.querySelector('select').value }));
+  if (list.some(v => v.plate.length < 5 || v.plate.length > 8)) return setMsg('בכל רכב יש להזין מספר תקין (5–8 ספרות)', 'err');
+  if (!db) return setMsg('השמירה אינה זמינה כרגע – נא להתחבר ולנסות שוב', 'err');
+  $('send').disabled = true;
+  try {
+    const now = Date.now();
+    await Promise.all(list.map((v, i) => db.collection('permits').add({ plate: v.plate, type: v.type, date: $('date').value, requester: name.slice(0,60), uid: myId, created: now + i })));
+    setMsg(list.length > 1 ? 'נשלחו ' + list.length + ' רכבים ✔' : 'הבקשה נשלחה ✔', 'ok');
+    $('vehs').textContent = ''; addRow();
+    $('wheel').classList.add('fast'); setTimeout(() => $('wheel').classList.remove('fast'), 1800);
+  } catch(e){ setMsg('השליחה נכשלה, נא לנסות שוב', 'err'); }
+  $('send').disabled = false;
+};
+
+function setFilter(t){
+  onlyToday = t;
+  $('fAll').setAttribute('aria-pressed', String(!t)); $('fToday').setAttribute('aria-pressed', String(t));
+  render();
+}
+$('fAll').onclick = () => setFilter(false);
+$('fToday').onclick = () => setFilter(true);
+
+function render(){
+  const q = $('q').value.replace(/\D/g,'');
+  const td = today();
+  const nToday = items.filter(i => i.date === td).length;
+  $('stats').textContent = db ? items.length + ' אישורים · ' + nToday + ' להיום' : '';
+  const rows = items.filter(i => (!q || i.plate.includes(q)) && (!onlyToday || i.date === td));
+  const box = $('list'); box.textContent = '';
+  if (!rows.length){
+    const e = document.createElement('div'); e.className = 'empty';
+    e.textContent = db ? 'אין אישורים להצגה' : 'יש להתחבר כדי לראות אישורים';
+    box.appendChild(e); return;
+  }
+  rows.forEach(i => {
+    const r = document.createElement('div'); r.className = 'row';
+    const pb = document.createElement('div'); pb.className = 'plate-box';
+    const il = document.createElement('span'); il.className = 'il'; il.textContent = 'IL';
+    const n = document.createElement('span'); n.className = 'num'; n.textContent = fmt(i.plate);
+    pb.append(il, n);
+    const m = document.createElement('div'); m.className = 'meta';
+    const t = document.createElement('div'); t.className = 't'; t.textContent = (ICON[i.type] || '🚙') + ' ' + i.type;
+    const s = document.createElement('div'); s.className = 's';
+    s.textContent = [i.date ? fmtDate(i.date) : '', i.requester ? 'מבקש: ' + i.requester + (i.uid ? ' ✔' : '') : ''].filter(Boolean).join(' · ');
+    m.append(t, s);
+    const b = document.createElement('button'); b.className = 'del'; b.textContent = 'הסרה';
+    b.onclick = async () => { try { await db.collection('permits').doc(i.id).delete(); } catch(e){ alert('אין הרשאה להסרה'); } };
+    r.append(pb, m, b); box.appendChild(r);
+  });
+}
+$('q').oninput = render;
+render();
+
+(async () => {
+  try {
+    try {
+      const u = await claude.use('user');
+      if (u) {
+        myId = await u.id();
+        const nm = await u.name();
+        if (myId && nm) { $('reqName').value = nm; $('acct').textContent = 'מחובר/ת כ-' + nm + ' ✔ (הבקשה תקושר לחשבון שלך)'; }
+      }
+    } catch(e){}
+    db = await claude.use('db');
+    if (!db) { render(); return; }
+    const timer = setTimeout(render, 10000);
+    db.collection('permits').orderBy('created','desc').onSnapshot(s => {
+      clearTimeout(timer);
+      items = s.docs.map(d => ({ id: d.id, ...d.data() }));
+      render();
+    }, () => render());
+  } catch(e){ render(); }
+})();
+</script>
+</body>
+</html>
