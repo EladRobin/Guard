@@ -92,7 +92,17 @@ h2{font-size:16px;margin:20px 0 4px}
       <label for="guardPassword">סיסמה</label>
       <input id="guardPassword" type="password" autocomplete="current-password" placeholder="סיסמה">
       <button class="submit" id="guardSignIn" type="button">התחברות לתצוגת שומר</button>
+      <button class="add" id="forgotPassword" type="button">שכחתי סיסמה</button>
       <div class="msg" id="guardMsg" role="status"></div>
+    </div>
+    <div class="card" id="recoveryPanel" hidden>
+      <h2 style="margin-top:0">הגדרת סיסמה חדשה</h2>
+      <label for="newPassword">סיסמה חדשה</label>
+      <input id="newPassword" type="password" autocomplete="new-password" minlength="8" placeholder="לפחות 8 תווים">
+      <label for="confirmPassword">אימות סיסמה</label>
+      <input id="confirmPassword" type="password" autocomplete="new-password" minlength="8" placeholder="הקלד שוב את הסיסמה">
+      <button class="submit" id="saveNewPassword" type="button">שמירת סיסמה חדשה</button>
+      <div class="msg" id="recoveryMsg" role="status"></div>
     </div>
     <div id="guardContent" hidden>
     <div class="bar">
@@ -125,13 +135,28 @@ const ICON = {'רכב פרטי':'🚗','מסחרית':'🚐','משאית':'🚚'
 let items = [], onlyToday = false, isGuard = false, stopPermits = null;
 const today = () => new Date().toLocaleDateString('sv-SE');
 
+const recoveryParams = new URLSearchParams(location.search);
+const recoveryUserId = recoveryParams.get('userId');
+const recoverySecret = recoveryParams.get('secret');
+const hasRecoveryToken = Boolean(recoveryUserId && recoverySecret);
+
 function show(tab){
   const g = tab === 'guard';
   $('formView').hidden = g; $('guardView').hidden = !g;
   $('tabForm').setAttribute('aria-selected', String(!g));
   $('tabGuard').setAttribute('aria-selected', String(g));
-  try { location.hash = tab; } catch(e){}
-  if (g) refreshGuardAccess();
+  try { if (!hasRecoveryToken) location.hash = tab; } catch(e){}
+  if (g) {
+    if (hasRecoveryToken) {
+      $('guardLogin').hidden = true;
+      $('recoveryPanel').hidden = false;
+    } else {
+      $('recoveryPanel').hidden = true;
+      refreshGuardAccess();
+    }
+  } else {
+    $('recoveryPanel').hidden = true;
+  }
 }
 $('tabForm').onclick = () => show('form');
 $('tabGuard').onclick = () => show('guard');
@@ -282,6 +307,71 @@ async function refreshGuardAccess(){
   }
 }
 
+$('forgotPassword').onclick = async () => {
+  const email = $('guardEmail').value.trim();
+  if (!email) {
+    $('guardMsg').textContent = 'נא להזין את כתובת המייל כדי לשלוח קישור לאיפוס סיסמה.';
+    $('guardEmail').focus();
+    return;
+  }
+  $('forgotPassword').disabled = true;
+  $('guardMsg').textContent = 'שולח בקשת איפוס...';
+  try {
+    await account.createRecovery({
+      email,
+      url: window.location.origin + window.location.pathname
+    });
+    $('guardMsg').textContent = 'אם קיימת כתובת פעילה במערכת, נשלח אליה קישור לאיפוס סיסמה. יש לבדוק גם בדואר הזבל.';
+    $('guardMsg').className = 'msg ok';
+  } catch(e) {
+    console.error(e);
+    $('guardMsg').textContent = 'לא ניתן לשלוח כרגע קישור לאיפוס. בדוק את הגדרות הדוא״ל ב-Appwrite ונסה שוב.';
+    $('guardMsg').className = 'msg err';
+  } finally {
+    $('forgotPassword').disabled = false;
+  }
+};
+
+$('saveNewPassword').onclick = async () => {
+  const password = $('newPassword').value;
+  const confirm = $('confirmPassword').value;
+  if (password.length < 8) {
+    $('recoveryMsg').textContent = 'הסיסמה חייבת להכיל לפחות 8 תווים.';
+    $('recoveryMsg').className = 'msg err';
+    return;
+  }
+  if (password !== confirm) {
+    $('recoveryMsg').textContent = 'הסיסמאות אינן תואמות.';
+    $('recoveryMsg').className = 'msg err';
+    return;
+  }
+  $('saveNewPassword').disabled = true;
+  try {
+    await account.updateRecovery({
+      userId: recoveryUserId,
+      secret: recoverySecret,
+      password
+    });
+    recoveryParams.delete('userId');
+    recoveryParams.delete('secret');
+    const cleanUrl = window.location.pathname + (recoveryParams.toString() ? '?' + recoveryParams.toString() : '') + '#guard';
+    history.replaceState({}, '', cleanUrl);
+    $('recoveryPanel').hidden = true;
+    $('guardLogin').hidden = false;
+    $('guardPassword').value = '';
+    $('guardMsg').textContent = 'הסיסמה עודכנה בהצלחה. כעת אפשר להתחבר עם הסיסמה החדשה.';
+    $('guardMsg').className = 'msg ok';
+    $('newPassword').value = '';
+    $('confirmPassword').value = '';
+  } catch(e) {
+    console.error(e);
+    $('recoveryMsg').textContent = 'האיפוס נכשל. ייתכן שהקישור פג תוקף או שכבר נעשה בו שימוש. בקש קישור חדש ונסה שוב.';
+    $('recoveryMsg').className = 'msg err';
+  } finally {
+    $('saveNewPassword').disabled = false;
+  }
+};
+
 $('guardSignIn').onclick = async () => {
   const email = $('guardEmail').value.trim(), password = $('guardPassword').value;
   if (!email || !password) { $('guardMsg').textContent = 'נא להזין מייל וסיסמה.'; return; }
@@ -304,6 +394,7 @@ $('guardSignOut').onclick = async () => {
 };
 
 render();
+if (hasRecoveryToken) show('guard');
 </script>
 </body>
 </html>
