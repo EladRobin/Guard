@@ -120,6 +120,25 @@ h2{font-size:16px;margin:20px 0 4px}
   </section>
 </main>
 <script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+const firebaseConfig = {
+  apiKey: "AIzaSyDzr3OK1nwUPZJ2dwZZeP5ifQArqj2rdg4",
+  authDomain: "guard-87826.firebaseapp.com",
+  projectId: "guard-87826",
+  storageBucket: "guard-87826.firebasestorage.app",
+  messagingSenderId: "163900052360",
+  appId: "1:163900052360:web:fd964ab6a6924ae685e03d",
+  measurementId: "G-Y68N38YKQM"
+};
+const firebaseApp = initializeApp(firebaseConfig);
+try {
+  const { getAnalytics, isSupported } = await import("https://www.gstatic.com/firebasejs/13.5.1/firebase-analytics.js");
+  if (await isSupported()) getAnalytics(firebaseApp);
+} catch (error) {
+  console.warn("Firebase Analytics unavailable:", error);
+}
+</script>
+<script type="module">
 import {Client,Account,Functions} from "https://cdn.jsdelivr.net/npm/appwrite@29.0.0/+esm";
 const client=new Client().setEndpoint("https://fra.cloud.appwrite.io/v1").setProject("6b16e0d6000c4661e795");
 const account=new Account(client), functions=new Functions(client), FUNCTION_ID="guard-api";
