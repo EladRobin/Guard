@@ -1,0 +1,69 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function activeStaff() {
+      return signedIn()
+        && userDoc().data.active == true
+        && userDoc().data.role in ['manager', 'admin'];
+    }
+
+    function isAdmin() {
+      return activeStaff() && userDoc().data.role == 'admin';
+    }
+
+    match /requests/{requestId} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasAll([
+          'requester', 'date', 'plate', 'type', 'status', 'submittedBy', 'createdAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'requester', 'date', 'plate', 'type', 'status', 'submittedBy', 'createdAt'
+        ])
+        && request.resource.data.requester is string
+        && request.resource.data.requester.size() > 0
+        && request.resource.data.requester.size() <= 60
+        && request.resource.data.date is string
+        && request.resource.data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && request.resource.data.plate is string
+        && request.resource.data.plate.matches('^\\d{5,8}$')
+        && request.resource.data.type is string
+        && request.resource.data.type.size() > 0
+        && request.resource.data.status == 'pending'
+        && request.resource.data.submittedBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+
+      allow read: if (signedIn() && resource.data.status == 'approved') || activeStaff();
+
+      allow update: if activeStaff()
+        && (
+          isAdmin()
+          || (
+            resource.data.status == 'pending'
+            && request.resource.data.status in ['approved', 'rejected']
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['status', 'updatedAt', 'reviewedBy'])
+            && request.resource.data.reviewedBy == request.auth.uid
+          )
+        );
+
+      allow delete: if isAdmin();
+    }
+
+    match /users/{userId} {
+      allow read: if signedIn() && (request.auth.uid == userId || isAdmin());
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
