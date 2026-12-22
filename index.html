@@ -147,7 +147,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import {
   getFirestore, collection, doc, getDoc, getDocs, addDoc, updateDoc, query,
-  where, serverTimestamp
+  where, serverTimestamp, setDoc, deleteDoc
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -166,7 +166,7 @@ const inviteAuth=getAuth(inviteApp);
 const $=id=>document.getElementById(id);
 const TYPES=['רכב פרטי','מסחרית','משאית','אופנוע','אוטובוס / מיניבוס','אחר'];
 const ICON={'רכב פרטי':'🚗','מסחרית':'🚐','משאית':'🚚','אופנוע':'🏍️','אוטובוס / מיניבוס':'🚌','אחר':'🚙'};
-let publicItems=[],managerItems=[],onlyToday=false,staffRole=null,staffEmail='',authReady=false;
+let publicItems=[],managerItems=[],onlyToday=false,staffRole=null,staffEmail='',authReady=false,anonymousPromise=null;
 const today=()=>new Date().toLocaleDateString('sv-SE');
 const params=new URLSearchParams(location.search);
 const resetCode=params.get('oobCode');
@@ -198,7 +198,9 @@ function sync(){const rs=$('vehs').children;[...rs].forEach(r=>r.querySelector('
 $('addVeh').onclick=addRow;$('date').value=today();addRow();
 
 async function ensureAnonymous(){
-  if(!auth.currentUser) await signInAnonymously(auth);
+  if(auth.currentUser) return auth.currentUser;
+  if(!anonymousPromise) anonymousPromise=signInAnonymously(auth).finally(()=>{anonymousPromise=null;});
+  await anonymousPromise;
   return auth.currentUser;
 }
 $('send').onclick=async()=>{
@@ -289,7 +291,7 @@ async function review(i,decision){
 }
 async function deleteRequest(i){
   if(!confirm('למחוק לצמיתות את הבקשה לרכב '+fmt(i.plate)+'?'))return;
-  try{const {deleteDoc}=await import("https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js");await deleteDoc(doc(db,'requests',i.$id));await loadManager();await loadPublic();}
+  try{await deleteDoc(doc(db,'requests',i.$id));await loadManager();await loadPublic();}
   catch(e){alert('המחיקה נכשלה: '+(e.code||e.message));}
 }
 async function loadMembers(){
@@ -317,10 +319,7 @@ $('inviteForm').onsubmit=async e=>{
     const staff=await currentStaff();if(!staff||staff.data.role!=='admin')throw new Error('נדרשת הרשאת אדמין');
     const temporaryPassword=crypto.randomUUID()+'A9!';
     const credential=await createUserWithEmailAndPassword(inviteAuth,email,temporaryPassword);
-    await updateDoc(doc(db,'users',credential.user.uid),{email,name,role,active:true,createdAt:serverTimestamp()}).catch(async()=>{
-      const {setDoc}=await import("https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js");
-      await setDoc(doc(db,'users',credential.user.uid),{email,name,role,active:true,createdAt:serverTimestamp()});
-    });
+    await setDoc(doc(db,'users',credential.user.uid),{email,name,role,active:true,createdAt:serverTimestamp()});
     await sendPasswordResetEmail(inviteAuth,email);
     await signOut(inviteAuth);
     $('inviteMsg').textContent='המשתמש נוצר ונשלח אליו מייל להגדרת סיסמה.';$('inviteMsg').className='msg ok';$('inviteForm').reset();await loadMembers();
@@ -364,7 +363,7 @@ $('guardSignOut').onclick=async()=>{
   $('guardContent').hidden=true;$('guardLogin').hidden=true;$('openStaffLogin').hidden=false;await loadPublic();
 };
 onAuthStateChanged(auth,async user=>{
-  if(!user){try{await signInAnonymously(auth)}catch(e){console.error('Anonymous auth failed',e)}return;}
+  if(!user){try{await ensureAnonymous()}catch(e){console.error('Anonymous auth failed',e)}return;}
   authReady=true;
   if(user.isAnonymous){$('acct').textContent='';}
   else $('acct').textContent='מחובר: '+(user.email||'');
