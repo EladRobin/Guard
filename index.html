@@ -139,39 +139,240 @@ try {
 }
 </script>
 <script type="module">
-import {Client,Account,Functions} from "https://cdn.jsdelivr.net/npm/appwrite@29.0.0/+esm";
-const client=new Client().setEndpoint("https://fra.cloud.appwrite.io/v1").setProject("6b16e0d6000c4661e795");
-const account=new Account(client), functions=new Functions(client), FUNCTION_ID="guard-api";
-const $=id=>document.getElementById(id), TYPES=['רכב פרטי','מסחרית','משאית','אופנוע','אוטובוס / מיניבוס','אחר'], ICON={'רכב פרטי':'🚗','מסחרית':'🚐','משאית':'🚚','אופנוע':'🏍️','אוטובוס / מיניבוס':'🚌','אחר':'🚙'};
-let publicItems=[],managerItems=[],onlyToday=false,staffRole=null,staffEmail='';
-const today=()=>new Date().toLocaleDateString('sv-SE'), recoveryParams=new URLSearchParams(location.search), recoveryUserId=recoveryParams.get('userId'),recoverySecret=recoveryParams.get('secret'),hasRecoveryToken=Boolean(recoveryUserId&&recoverySecret);
-async function api(path,method='GET',data=null){const x=await functions.createExecution({functionId:FUNCTION_ID,body:data?JSON.stringify(data):'',async:false,xpath:path,method});let d={};try{d=x.responseBody?JSON.parse(x.responseBody):{}}catch{throw Error('תשובת שרת לא תקינה')}if(Number(x.responseStatusCode||200)>=400)throw Error(d.error||'הפעולה נכשלה');return d;}
-document.querySelectorAll('[data-toggle-password]').forEach(b=>b.onclick=()=>{const f=$(b.dataset.togglePassword),v=f.type==='password';f.type=v?'text':'password';b.textContent=v?'◉̸':'◉';b.setAttribute('aria-label',v?'הסתרת סיסמה':'הצגת סיסמה');b.setAttribute('aria-pressed',String(v));f.focus();});
-function show(tab){const g=tab==='guard';$('formView').hidden=g;$('guardView').hidden=!g;$('tabForm').setAttribute('aria-selected',String(!g));$('tabGuard').setAttribute('aria-selected',String(g));try{if(!hasRecoveryToken)location.hash=tab}catch{}if(g){if(hasRecoveryToken){$('publicView').hidden=true;$('guardLogin').hidden=true;$('recoveryPanel').hidden=false;}else{$('publicView').hidden=false;$('recoveryPanel').hidden=true;loadPublic();refreshStaffAccess();}}else $('recoveryPanel').hidden=true;}
+import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import {
+  getAuth, onAuthStateChanged, signInAnonymously, signInWithEmailAndPassword,
+  signOut, sendPasswordResetEmail, verifyPasswordResetCode, confirmPasswordReset,
+  createUserWithEmailAndPassword
+} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import {
+  getFirestore, collection, doc, getDoc, getDocs, addDoc, updateDoc, query,
+  where, serverTimestamp
+} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDzr3OK1nwUPZJ2dwZZeP5ifQArqj2rdg4",
+  authDomain: "guard-87826.firebaseapp.com",
+  projectId: "guard-87826",
+  storageBucket: "guard-87826.firebasestorage.app",
+  messagingSenderId: "163900052360",
+  appId: "1:163900052360:web:fd964ab6a6924ae685e03d",
+  measurementId: "G-Y68N38YKQM"
+};
+const app=getApps().find(a=>a.name==="[DEFAULT]")||initializeApp(firebaseConfig);
+const auth=getAuth(app), db=getFirestore(app);
+const inviteApp=getApps().find(a=>a.name==="GuardInvite")||initializeApp(firebaseConfig,"GuardInvite");
+const inviteAuth=getAuth(inviteApp);
+const $=id=>document.getElementById(id);
+const TYPES=['רכב פרטי','מסחרית','משאית','אופנוע','אוטובוס / מיניבוס','אחר'];
+const ICON={'רכב פרטי':'🚗','מסחרית':'🚐','משאית':'🚚','אופנוע':'🏍️','אוטובוס / מיניבוס':'🚌','אחר':'🚙'};
+let publicItems=[],managerItems=[],onlyToday=false,staffRole=null,staffEmail='',authReady=false;
+const today=()=>new Date().toLocaleDateString('sv-SE');
+const params=new URLSearchParams(location.search);
+const resetCode=params.get('oobCode');
+const resetMode=params.get('mode')==='resetPassword';
+document.querySelectorAll('[data-toggle-password]').forEach(b=>b.onclick=()=>{
+  const f=$(b.dataset.togglePassword),v=f.type==='password';
+  f.type=v?'text':'password';b.textContent=v?'◉̸':'◉';
+  b.setAttribute('aria-label',v?'הסתרת סיסמה':'הצגת סיסמה');b.setAttribute('aria-pressed',String(v));f.focus();
+});
+function show(tab){
+  const g=tab==='guard';$('formView').hidden=g;$('guardView').hidden=!g;
+  $('tabForm').setAttribute('aria-selected',String(!g));$('tabGuard').setAttribute('aria-selected',String(g));
+  if(!resetMode)location.hash=tab;
+  if(g){$('publicView').hidden=false;$('recoveryPanel').hidden=!resetMode;if(!resetMode){loadPublic();refreshStaffAccess();}}
+  else $('recoveryPanel').hidden=true;
+}
 $('tabForm').onclick=()=>show('form');$('tabGuard').onclick=()=>show('guard');
 function fmt(p){const d=String(p).replace(/\D/g,'');if(d.length===7)return d.replace(/(\d{2})(\d{3})(\d{2})/,'$1-$2-$3');if(d.length===8)return d.replace(/(\d{3})(\d{2})(\d{3})/,'$1-$2-$3');return d;}
 function fmtDate(d){const[y,m,day]=String(d).split('-');return y&&m&&day?day+'/'+m+'/'+y:d;}
-function addRow(){const r=document.createElement('div');r.className='veh';const p=document.createElement('input');p.className='plate';p.inputMode='numeric';p.maxLength=10;p.placeholder='12-345-67';p.setAttribute('aria-label','מספר רכב');const s=document.createElement('select');s.setAttribute('aria-label','סוג רכב');TYPES.forEach(t=>{const o=document.createElement('option');o.value=t;o.textContent=ICON[t]+' '+t;s.appendChild(o)});const x=document.createElement('button');x.type='button';x.className='rm';x.textContent='✕';x.setAttribute('aria-label','הסרת רכב');x.onclick=()=>{r.remove();sync()};r.append(p,s,x);$('vehs').appendChild(r);sync();}
+function addRow(){
+  const r=document.createElement('div');r.className='veh';
+  const p=document.createElement('input');p.className='plate';p.inputMode='numeric';p.maxLength=10;p.placeholder='12-345-67';p.setAttribute('aria-label','מספר רכב');
+  const s=document.createElement('select');s.setAttribute('aria-label','סוג רכב');
+  TYPES.forEach(t=>{const o=document.createElement('option');o.value=t;o.textContent=ICON[t]+' '+t;s.appendChild(o)});
+  const x=document.createElement('button');x.type='button';x.className='rm';x.textContent='✕';x.setAttribute('aria-label','הסרת רכב');x.onclick=()=>{r.remove();sync()};
+  r.append(p,s,x);$('vehs').appendChild(r);sync();
+}
 function sync(){const rs=$('vehs').children;[...rs].forEach(r=>r.querySelector('.rm').hidden=rs.length<2);}
 $('addVeh').onclick=addRow;$('date').value=today();addRow();
-$('send').onclick=async()=>{const requester=$('reqName').value.trim(),date=$('date').value;if(!requester)return $('msg').textContent='נא להזין את שם המבקש';if(!date)return $('msg').textContent='נא לבחור תאריך כניסה';const vehicles=[...$('vehs').children].map(r=>({plate:r.querySelector('.plate').value.replace(/\D/g,''),type:r.querySelector('select').value}));if(vehicles.some(v=>v.plate.length<5||v.plate.length>8))return $('msg').textContent='בכל רכב יש להזין מספר תקין (5–8 ספרות)';$('send').disabled=true;try{await api('/submit','POST',{requester:requester.slice(0,60),date,vehicles});$('msg').textContent='הבקשה נשלחה למנהל לבדיקה ✔';$('msg').className='msg ok';$('vehs').textContent='';addRow();$('wheel').classList.add('fast');setTimeout(()=>$('wheel').classList.remove('fast'),1800);}catch(e){$('msg').textContent='השליחה נכשלה: '+e.message;$('msg').className='msg err';}finally{$('send').disabled=false;}};
-function renderPublic(){const q=$('q').value.replace(/\D/g,''),td=today(),rows=publicItems.filter(i=>(!q||i.plate.includes(q))&&(!onlyToday||i.date===td));$('stats').textContent=publicItems.length+' אישורים מאושרים · '+publicItems.filter(i=>i.date===td).length+' להיום';const box=$('list');box.textContent='';if(!rows.length){const e=document.createElement('div');e.className='empty';e.textContent='אין אישורים מאושרים להצגה';box.appendChild(e);return;}rows.forEach(i=>{const r=document.createElement('div');r.className='row';const pb=document.createElement('div');pb.className='plate-box';const il=document.createElement('span');il.className='il';il.textContent='IL';const n=document.createElement('span');n.className='num';n.textContent=fmt(i.plate);pb.append(il,n);const m=document.createElement('div');m.className='meta';const t=document.createElement('div');t.className='t';t.textContent=(ICON[i.type]||'🚙')+' '+i.type;const s=document.createElement('div');s.className='s';s.textContent=fmtDate(i.date);m.append(t,s);r.append(pb,m);box.appendChild(r);});}
-async function loadPublic(){try{const d=await api('/public');publicItems=d.rows||[];renderPublic();}catch(e){$('stats').textContent='לא ניתן לטעון את רשימת האישורים: '+e.message;}}
-$('fAll').onclick=()=>{onlyToday=false;$('fAll').setAttribute('aria-pressed','true');$('fToday').setAttribute('aria-pressed','false');renderPublic()};$('fToday').onclick=()=>{onlyToday=true;$('fAll').setAttribute('aria-pressed','false');$('fToday').setAttribute('aria-pressed','true');renderPublic()};$('q').oninput=renderPublic;
+
+async function ensureAnonymous(){
+  if(!auth.currentUser) await signInAnonymously(auth);
+  return auth.currentUser;
+}
+$('send').onclick=async()=>{
+  const requester=$('reqName').value.trim(),date=$('date').value;
+  if(!requester)return $('msg').textContent='נא להזין את שם המבקש';
+  if(!date)return $('msg').textContent='נא לבחור תאריך כניסה';
+  const vehicles=[...$('vehs').children].map(r=>({plate:r.querySelector('.plate').value.replace(/\D/g,''),type:r.querySelector('select').value}));
+  if(vehicles.some(v=>v.plate.length<5||v.plate.length>8))return $('msg').textContent='בכל רכב יש להזין מספר תקין (5–8 ספרות)';
+  $('send').disabled=true;
+  try{
+    const user=await ensureAnonymous();
+    for(const v of vehicles) await addDoc(collection(db,'requests'),{
+      requester:requester.slice(0,60),date,plate:v.plate,type:v.type,status:'pending',
+      submittedBy:user.uid,createdAt:serverTimestamp()
+    });
+    $('msg').textContent='הבקשה נשלחה למנהל לבדיקה ✔';$('msg').className='msg ok';
+    $('vehs').textContent='';addRow();$('wheel').classList.add('fast');setTimeout(()=>$('wheel').classList.remove('fast'),1800);
+  }catch(e){$('msg').textContent='השליחה נכשלה: '+(e.code||e.message);$('msg').className='msg err';}
+  finally{$('send').disabled=false;}
+};
+function renderPublic(){
+  const qv=$('q').value.replace(/\D/g,''),td=today();
+  const rows=publicItems.filter(i=>(!qv||i.plate.includes(qv))&&(!onlyToday||i.date===td));
+  $('stats').textContent=publicItems.length+' אישורים מאושרים · '+publicItems.filter(i=>i.date===td).length+' להיום';
+  const box=$('list');box.textContent='';
+  if(!rows.length){const e=document.createElement('div');e.className='empty';e.textContent='אין אישורים מאושרים להצגה';box.appendChild(e);return;}
+  rows.forEach(i=>{
+    const r=document.createElement('div');r.className='row';const pb=document.createElement('div');pb.className='plate-box';
+    const il=document.createElement('span');il.className='il';il.textContent='IL';
+    const n=document.createElement('span');n.className='num';n.textContent=fmt(i.plate);pb.append(il,n);
+    const m=document.createElement('div');m.className='meta';const t=document.createElement('div');t.className='t';t.textContent=(ICON[i.type]||'🚙')+' '+i.type;
+    const s=document.createElement('div');s.className='s';s.textContent=fmtDate(i.date);m.append(t,s);r.append(pb,m);box.appendChild(r);
+  });
+}
+async function loadPublic(){
+  try{
+    await ensureAnonymous();
+    const snap=await getDocs(query(collection(db,'requests'),where('status','==','approved')));
+    publicItems=snap.docs.map(d=>({$id:d.id,...d.data()}));renderPublic();
+  }catch(e){$('stats').textContent='לא ניתן לטעון את רשימת האישורים: '+(e.code||e.message);}
+}
+$('fAll').onclick=()=>{onlyToday=false;$('fAll').setAttribute('aria-pressed','true');$('fToday').setAttribute('aria-pressed','false');renderPublic()};
+$('fToday').onclick=()=>{onlyToday=true;$('fAll').setAttribute('aria-pressed','false');$('fToday').setAttribute('aria-pressed','true');renderPublic()};
+$('q').oninput=renderPublic;
 function statusLabel(s){return s==='approved'?['אושרה','status-approved']:s==='rejected'?['נדחתה','status-rejected']:['ממתינה לאישור','status-pending'];}
-function renderManager(){const box=$('managerList');box.textContent='';const pending=managerItems.filter(i=>!i.status||i.status==='pending').length;$('manageStats').textContent=managerItems.length+' בקשות · '+pending+' ממתינות להחלטה';if(!managerItems.length){const e=document.createElement('div');e.className='empty';e.textContent='אין בקשות במערכת';box.appendChild(e);return;}managerItems.forEach(i=>{const r=document.createElement('div');r.className='manager-row';const m=document.createElement('div');m.className='manager-main';const title=document.createElement('strong');title.textContent=fmt(i.plate)+' · '+(ICON[i.type]||'🚙')+' '+i.type;const sub=document.createElement('small');sub.textContent=fmtDate(i.date)+' · מבקש: '+i.requester;const st=document.createElement('span');st.className='status-pill '+statusLabel(i.status)[1];st.textContent=statusLabel(i.status)[0];m.append(title,sub,st);if(i.status==='rejected'&&i.rejectionReason){const reason=document.createElement('small');reason.textContent='סיבה: '+i.rejectionReason;m.appendChild(reason);}const a=document.createElement('div');a.className='actions';if(!i.status||i.status==='pending'||staffRole==='admin'){const ok=document.createElement('button');ok.className='approve';ok.textContent='אישור';ok.onclick=()=>review(i,'approved');const no=document.createElement('button');no.className='reject';no.textContent='דחייה';no.onclick=()=>review(i,'rejected');a.append(ok,no);}if(staffRole==='admin'){const del=document.createElement('button');del.className='reject';del.textContent='מחיקה';del.onclick=()=>deleteRequest(i);a.appendChild(del);}r.append(m,a);box.appendChild(r);});}
-async function loadManager(){try{const d=await api('/manage');staffRole=d.role;managerItems=d.rows||[];renderManager();$('roleInfo').textContent=(staffRole==='admin'?'מחובר כאדמין':'מחובר כמנהל')+(staffEmail?' · '+staffEmail:'');$('adminPanel').hidden=staffRole!=='admin';if(staffRole==='admin')await loadMembers();}catch(e){$('managerList').textContent='לא ניתן לטעון בקשות: '+e.message;}}
-async function review(i,decision){const action=decision==='approved'?'לאשר':'לדחות';if(!confirm('האם אתה בטוח שברצונך '+action+' את הבקשה לרכב '+fmt(i.plate)+'?'))return;try{await api('/review','POST',{rowId:i.$id,decision});await loadManager();await loadPublic();}catch(e){alert('לא ניתן לעדכן: '+e.message);}}
-async function deleteRequest(i){if(!confirm('למחוק לצמיתות את הבקשה לרכב '+fmt(i.plate)+'?'))return;try{await api('/delete','POST',{rowId:i.$id});await loadManager();await loadPublic();}catch(e){alert('המחיקה נכשלה: '+e.message);}}
-async function loadMembers(){try{const d=await api('/members'),box=$('membersList');box.textContent='';if(!d.members?.length){box.textContent='אין עדיין משתמשים בעלי הרשאות נוספים';return;}d.members.forEach(m=>{const row=document.createElement('div');row.className='member-row';const info=document.createElement('div'),b=document.createElement('strong'),s=document.createElement('div');b.textContent=m.name||m.email||'משתמש';s.className='hint';s.textContent=(m.email||'')+' · '+(m.role==='admin'?'אדמין':'מנהל');info.append(b,s);const rm=document.createElement('button');rm.className='member-remove';rm.textContent='הסרת הרשאה';rm.disabled=m.email?.toLowerCase()===staffEmail.toLowerCase();rm.onclick=async()=>{if(!confirm('להסיר הרשאה של '+m.email+'?'))return;try{await api('/remove-member','POST',{membershipId:m.membershipId,role:m.role});await loadMembers();}catch(e){alert(e.message);}};row.append(info,rm);box.appendChild(row);});}catch(e){$('membersList').textContent='לא ניתן לטעון משתמשים: '+e.message;}}
-$('inviteForm').onsubmit=async e=>{e.preventDefault();$('inviteMsg').textContent='שולח הזמנה...';try{const d=await api('/invite','POST',{email:$('inviteEmail').value.trim(),name:$('inviteName').value.trim(),role:$('inviteRole').value});$('inviteMsg').textContent=d.message||'ההזמנה נשלחה';$('inviteMsg').className='msg ok';$('inviteForm').reset();await loadMembers();}catch(err){$('inviteMsg').textContent='ההזמנה נכשלה: '+err.message;$('inviteMsg').className='msg err';}};
-async function refreshStaffAccess(){try{const u=await account.get();staffEmail=u.email||'';const d=await api('/role');staffRole=d.role;if(staffRole==='manager'||staffRole==='admin'){$('guardLogin').hidden=true;$('guardContent').hidden=false;$('openStaffLogin').hidden=true;await loadManager();}else{$('guardContent').hidden=true;$('guardLogin').hidden=true;$('openStaffLogin').hidden=false;}}catch{$('guardContent').hidden=true;$('guardLogin').hidden=true;$('openStaffLogin').hidden=false;}}
-$('openStaffLogin').onclick=()=>{$('guardLogin').hidden=false;$('guardEmail').focus();};
-$('guardSignIn').onclick=async()=>{const email=$('guardEmail').value.trim(),password=$('guardPassword').value;if(!email||!password){$('guardMsg').textContent='נא להזין מייל וסיסמה.';return;}$('guardSignIn').disabled=true;try{let current=null;try{current=await account.get()}catch{}if(current&&current.email?.toLowerCase()===email.toLowerCase()){await refreshStaffAccess();if(staffRole)return;}if(current)await account.deleteSession({sessionId:'current'});await account.createEmailPasswordSession({email,password});const u=await account.get();staffEmail=u.email||'';const d=await api('/role');if(!['manager','admin'].includes(d.role)){await account.deleteSession({sessionId:'current'});$('guardMsg').textContent='לחשבון זה אין הרשאת מנהל או אדמין.';$('guardMsg').className='msg err';return;}staffRole=d.role;$('guardLogin').hidden=true;$('guardContent').hidden=false;$('openStaffLogin').hidden=true;await loadManager();}catch(e){$('guardMsg').textContent='ההתחברות נכשלה: '+e.message;$('guardMsg').className='msg err';}finally{$('guardSignIn').disabled=false;}};
-$('forgotPassword').onclick=async()=>{const email=$('guardEmail').value.trim();if(!email){$('guardMsg').textContent='נא להזין כתובת מייל.';return;}try{await account.createRecovery({email,url:location.origin+location.pathname+'#guard'});$('guardMsg').textContent='אם קיימת כתובת פעילה, נשלח קישור לאיפוס. בדוק גם בדואר הזבל.';$('guardMsg').className='msg ok';}catch(e){$('guardMsg').textContent='לא ניתן לשלוח קישור איפוס כרגע.';$('guardMsg').className='msg err';}};
-$('saveNewPassword').onclick=async()=>{const password=$('newPassword').value,confirm=$('confirmPassword').value;if(password.length<8||password!==confirm){$('recoveryMsg').textContent=password.length<8?'הסיסמה חייבת להכיל לפחות 8 תווים.':'הסיסמאות אינן תואמות.';$('recoveryMsg').className='msg err';return;}try{await account.updateRecovery({userId:recoveryUserId,secret:recoverySecret,password});recoveryParams.delete('userId');recoveryParams.delete('secret');history.replaceState({},'',location.pathname+(recoveryParams.toString()?'?'+recoveryParams.toString():'')+'#guard');$('recoveryPanel').hidden=true;$('publicView').hidden=false;$('guardLogin').hidden=false;$('guardMsg').textContent='הסיסמה עודכנה בהצלחה. כעת אפשר להתחבר.';$('guardMsg').className='msg ok';$('newPassword').value='';$('confirmPassword').value='';}catch(e){$('recoveryMsg').textContent='האיפוס נכשל. בקש קישור חדש ונסה שוב.';$('recoveryMsg').className='msg err';}};
-$('guardSignOut').onclick=async()=>{try{await account.deleteSession({sessionId:'current'})}catch{}staffRole=null;staffEmail='';managerItems=[];$('guardContent').hidden=true;$('guardLogin').hidden=true;$('openStaffLogin').hidden=false;await loadPublic();};
-renderPublic();if(hasRecoveryToken)show('guard');else if(location.hash==='#guard')show('guard');
+function renderManager(){
+  const box=$('managerList');box.textContent='';
+  const pending=managerItems.filter(i=>!i.status||i.status==='pending').length;
+  $('manageStats').textContent=managerItems.length+' בקשות · '+pending+' ממתינות להחלטה';
+  if(!managerItems.length){const e=document.createElement('div');e.className='empty';e.textContent='אין בקשות במערכת';box.appendChild(e);return;}
+  managerItems.forEach(i=>{
+    const r=document.createElement('div');r.className='manager-row';const m=document.createElement('div');m.className='manager-main';
+    const title=document.createElement('strong');title.textContent=fmt(i.plate)+' · '+(ICON[i.type]||'🚙')+' '+i.type;
+    const sub=document.createElement('small');sub.textContent=fmtDate(i.date)+' · מבקש: '+i.requester;
+    const st=document.createElement('span');st.className='status-pill '+statusLabel(i.status)[1];st.textContent=statusLabel(i.status)[0];m.append(title,sub,st);
+    const a=document.createElement('div');a.className='actions';
+    if(!i.status||i.status==='pending'||staffRole==='admin'){
+      const ok=document.createElement('button');ok.className='approve';ok.textContent='אישור';ok.onclick=()=>review(i,'approved');
+      const no=document.createElement('button');no.className='reject';no.textContent='דחייה';no.onclick=()=>review(i,'rejected');a.append(ok,no);
+    }
+    if(staffRole==='admin'){const del=document.createElement('button');del.className='reject';del.textContent='מחיקה';del.onclick=()=>deleteRequest(i);a.appendChild(del);}
+    r.append(m,a);box.appendChild(r);
+  });
+}
+async function currentStaff(){
+  const u=auth.currentUser;if(!u||u.isAnonymous)return null;
+  const snap=await getDoc(doc(db,'users',u.uid));
+  if(!snap.exists())return null;
+  const data=snap.data();if(data.active!==true||!['manager','admin'].includes(data.role))return null;
+  return {user:u,data};
+}
+async function loadManager(){
+  try{
+    const staff=await currentStaff();if(!staff)throw new Error('אין הרשאת מנהל פעילה');
+    staffRole=staff.data.role;staffEmail=staff.user.email||'';
+    const snap=await getDocs(collection(db,'requests'));
+    managerItems=snap.docs.map(d=>({$id:d.id,...d.data()})).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+    renderManager();
+    $('roleInfo').textContent=(staffRole==='admin'?'מחובר כאדמין':'מחובר כמנהל')+(staffEmail?' · '+staffEmail:'');
+    $('adminPanel').hidden=staffRole!=='admin';if(staffRole==='admin')await loadMembers();
+  }catch(e){$('managerList').textContent='לא ניתן לטעון בקשות: '+(e.code||e.message);}
+}
+async function review(i,decision){
+  const action=decision==='approved'?'לאשר':'לדחות';
+  if(!confirm('האם אתה בטוח שברצונך '+action+' את הבקשה לרכב '+fmt(i.plate)+'?'))return;
+  try{await updateDoc(doc(db,'requests',i.$id),{status:decision,updatedAt:serverTimestamp(),reviewedBy:auth.currentUser.uid});await loadManager();await loadPublic();}
+  catch(e){alert('לא ניתן לעדכן: '+(e.code||e.message));}
+}
+async function deleteRequest(i){
+  if(!confirm('למחוק לצמיתות את הבקשה לרכב '+fmt(i.plate)+'?'))return;
+  try{const {deleteDoc}=await import("https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js");await deleteDoc(doc(db,'requests',i.$id));await loadManager();await loadPublic();}
+  catch(e){alert('המחיקה נכשלה: '+(e.code||e.message));}
+}
+async function loadMembers(){
+  try{
+    const snap=await getDocs(collection(db,'users')),box=$('membersList');box.textContent='';
+    const members=snap.docs.map(d=>({uid:d.id,...d.data()})).filter(m=>m.active===true&&['manager','admin'].includes(m.role));
+    if(!members.length){box.textContent='אין עדיין משתמשים בעלי הרשאות נוספים';return;}
+    members.forEach(m=>{
+      const row=document.createElement('div');row.className='member-row';const info=document.createElement('div'),b=document.createElement('strong'),s=document.createElement('div');
+      b.textContent=m.name||m.email||'משתמש';s.className='hint';s.textContent=(m.email||'')+' · '+(m.role==='admin'?'אדמין':'מנהל');info.append(b,s);
+      const rm=document.createElement('button');rm.className='member-remove';rm.textContent='הסרת הרשאה';rm.disabled=m.uid===auth.currentUser.uid;
+      rm.onclick=async()=>{
+        if(!confirm('להסיר הרשאה של '+m.email+'?'))return;
+        try{await updateDoc(doc(db,'users',m.uid),{active:false,role:'disabled',disabledAt:serverTimestamp()});await loadMembers();}
+        catch(e){alert('הסרת ההרשאה נכשלה: '+(e.code||e.message));}
+      };
+      row.append(info,rm);box.appendChild(row);
+    });
+  }catch(e){$('membersList').textContent='לא ניתן לטעון משתמשים: '+(e.code||e.message);}
+}
+$('inviteForm').onsubmit=async e=>{
+  e.preventDefault();const email=$('inviteEmail').value.trim().toLowerCase(),name=$('inviteName').value.trim(),role=$('inviteRole').value;
+  $('inviteMsg').textContent='יוצר משתמש ושולח קישור להגדרת סיסמה...';
+  try{
+    const staff=await currentStaff();if(!staff||staff.data.role!=='admin')throw new Error('נדרשת הרשאת אדמין');
+    const temporaryPassword=crypto.randomUUID()+'A9!';
+    const credential=await createUserWithEmailAndPassword(inviteAuth,email,temporaryPassword);
+    await updateDoc(doc(db,'users',credential.user.uid),{email,name,role,active:true,createdAt:serverTimestamp()}).catch(async()=>{
+      const {setDoc}=await import("https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js");
+      await setDoc(doc(db,'users',credential.user.uid),{email,name,role,active:true,createdAt:serverTimestamp()});
+    });
+    await sendPasswordResetEmail(inviteAuth,email);
+    await signOut(inviteAuth);
+    $('inviteMsg').textContent='המשתמש נוצר ונשלח אליו מייל להגדרת סיסמה.';$('inviteMsg').className='msg ok';$('inviteForm').reset();await loadMembers();
+  }catch(err){$('inviteMsg').textContent='יצירת המשתמש נכשלה: '+(err.code||err.message);$('inviteMsg').className='msg err';try{await signOut(inviteAuth)}catch{}}
+};
+async function refreshStaffAccess(){
+  try{
+    const staff=await currentStaff();
+    if(staff){staffRole=staff.data.role;staffEmail=staff.user.email||'';$('guardLogin').hidden=true;$('guardContent').hidden=false;$('openStaffLogin').hidden=true;await loadManager();}
+    else{$('guardContent').hidden=true;$('guardLogin').hidden=true;$('openStaffLogin').hidden=false;}
+  }catch{$('guardContent').hidden=true;$('guardLogin').hidden=true;$('openStaffLogin').hidden=false;}
+}
+$('openStaffLogin').onclick=()=>{$('guardLogin').hidden=false;$('guardEmail').focus()};
+$('guardSignIn').onclick=async()=>{
+  const email=$('guardEmail').value.trim(),password=$('guardPassword').value;
+  if(!email||!password){$('guardMsg').textContent='נא להזין מייל וסיסמה.';return;}
+  $('guardSignIn').disabled=true;
+  try{
+    await signInWithEmailAndPassword(auth,email,password);
+    const staff=await currentStaff();
+    if(!staff){await signOut(auth);await signInAnonymously(auth);$('guardMsg').textContent='לחשבון זה אין הרשאת מנהל או אדמין פעילה.';$('guardMsg').className='msg err';return;}
+    staffRole=staff.data.role;staffEmail=staff.user.email||'';$('guardLogin').hidden=true;$('guardContent').hidden=false;$('openStaffLogin').hidden=true;await loadManager();
+  }catch(e){$('guardMsg').textContent='ההתחברות נכשלה: '+(e.code||e.message);$('guardMsg').className='msg err';}
+  finally{$('guardSignIn').disabled=false;}
+};
+$('forgotPassword').onclick=async()=>{
+  const email=$('guardEmail').value.trim();if(!email){$('guardMsg').textContent='נא להזין כתובת מייל.';return;}
+  try{await sendPasswordResetEmail(auth,email);$('guardMsg').textContent='אם קיימת כתובת פעילה, נשלח קישור לאיפוס. בדוק גם בדואר הזבל.';$('guardMsg').className='msg ok';}
+  catch(e){$('guardMsg').textContent='לא ניתן לשלוח קישור איפוס: '+(e.code||e.message);$('guardMsg').className='msg err';}
+};
+$('saveNewPassword').onclick=async()=>{
+  const password=$('newPassword').value,confirmPassword=$('confirmPassword').value;
+  if(password.length<8||password!==confirmPassword){$('recoveryMsg').textContent=password.length<8?'הסיסמה חייבת להכיל לפחות 8 תווים.':'הסיסמאות אינן תואמות.';$('recoveryMsg').className='msg err';return;}
+  if(!resetCode){$('recoveryMsg').textContent='קישור האיפוס חסר או שפג תוקפו. בקש קישור חדש.';$('recoveryMsg').className='msg err';return;}
+  try{await confirmPasswordReset(auth,resetCode,password);history.replaceState({},'',location.pathname+'#guard');$('recoveryPanel').hidden=true;$('guardLogin').hidden=false;$('publicView').hidden=false;$('guardMsg').textContent='הסיסמה עודכנה בהצלחה. כעת אפשר להתחבר.';$('guardMsg').className='msg ok';$('newPassword').value='';$('confirmPassword').value='';}
+  catch(e){$('recoveryMsg').textContent='האיפוס נכשל: '+(e.code||e.message);$('recoveryMsg').className='msg err';}
+};
+$('guardSignOut').onclick=async()=>{
+  try{await signOut(auth)}catch{}staffRole=null;staffEmail='';managerItems=[];
+  try{await signInAnonymously(auth)}catch{}
+  $('guardContent').hidden=true;$('guardLogin').hidden=true;$('openStaffLogin').hidden=false;await loadPublic();
+};
+onAuthStateChanged(auth,async user=>{
+  if(!user){try{await signInAnonymously(auth)}catch(e){console.error('Anonymous auth failed',e)}return;}
+  authReady=true;
+  if(user.isAnonymous){$('acct').textContent='';}
+  else $('acct').textContent='מחובר: '+(user.email||'');
+  if(location.hash==='#guard'&&!resetMode){$('guardContent').hidden=true;await refreshStaffAccess();}
+});
+renderPublic();
+if(resetMode){show('guard');$('publicView').hidden=true;$('recoveryPanel').hidden=false;}
+else if(location.hash==='#guard')show('guard');
 </script>
 </body>
 </html>
