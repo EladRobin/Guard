@@ -34,8 +34,7 @@ service cloud.firestore {
         && request.resource.data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
         && request.resource.data.plate is string
         && request.resource.data.plate.matches('^\\d{5,8}$')
-        && request.resource.data.type is string
-        && request.resource.data.type.size() > 0
+        && request.resource.data.type in ['רכב פרטי', 'מסחרית', 'משאית', 'אופנוע', 'אוטובוס / מיניבוס', 'אחר']
         && request.resource.data.status == 'pending'
         && request.resource.data.submittedBy == request.auth.uid
         && request.resource.data.createdAt == request.time;
